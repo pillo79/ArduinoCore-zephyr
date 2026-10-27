@@ -90,3 +90,12 @@ Then verify:
   `CONFIG_LOADER_TRIAL_WINDOW_MS`, or it is reverted on the next boot.
 - With `CONFIG_USE_LOADER_AND_BINARY_SQUASHED`, the sketch-only DFU alternate
   still lands the sketch at the right place, one erase block into slot1.
+
+## Arduino Mezza
+
+The Mezza variant already runs MCUboot in swap-using-offset mode, with
+`CONFIG_BOOT_BOOTSTRAP` and the image access hooks (steps 1 and 2, the image
+number being 1 by default). To turn OTA on, set
+`SB_CONFIG_BOOT_WATCHDOG_TIMEOUT_MS` in its `sysbuild.conf` and add
+`CONFIG_OTA=y` and `CONFIG_RESET_ON_FATAL_ERROR=y` to
+`arduino_mezza_stm32h5f5xx.conf`.
