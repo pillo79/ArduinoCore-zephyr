@@ -17,8 +17,6 @@ manifest:
       url-base: https://github.com/facchinm
     - name: pillo79
       url-base: https://github.com/pillo79
-    - name: mcu-tools
-      url-base: https://github.com/mcu-tools
 
   projects:
     - name: zephyr
@@ -53,7 +51,8 @@ manifest:
       url: https://github.com/CANnectivity/cannectivity.git
       revision: main
 
+    # upstream MCUboot 1fa4c4ea plus a few fixes of the Arduino fork
     - name: mcuboot
-      remote: mcu-tools
-      revision: 1fa4c4ea9904c73f872e7ae2192f90882587f258
+      remote: arduino
+      revision: arduino-v2.5.1
       path: bootloader/mcuboot
