@@ -128,4 +128,11 @@ config USB_DEVICE_DFU_PID_OFFSET
 	  that device's PID, so boards can pick their own value if 0x0100 clashes
 	  with something else.
 
+config USE_NETWORK_LED_TRACKER
+	bool "Enable LED blinking depending on network activity"
+	help
+	  Polls the statistics of the ethernet and Wi-Fi interfaces and drives
+	  two status LEDs. It needs led_ethernet and led_wifi aliases and
+	  CONFIG_NET_STATISTICS in the board/variant configuration.
+
 rsource "ota/Kconfig"
