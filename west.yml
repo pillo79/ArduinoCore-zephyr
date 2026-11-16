@@ -21,7 +21,7 @@ manifest:
   projects:
     - name: zephyr
       remote: arduino
-      revision: zephyr-arduino-v4.5.0
+      revision: nano-chandler
       import:
         name-allowlist:
           - cmsis
@@ -56,3 +56,10 @@ manifest:
       remote: arduino
       revision: arduino-v2.5.1
       path: bootloader/mcuboot
+
+    - name: hal_microchip
+      revision: master
+      url: https://github.com/Zephyr4Microchip/microchip-hal
+      path: modules/hal/microchip
+      groups:
+        - hal
