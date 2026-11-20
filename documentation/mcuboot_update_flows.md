@@ -19,7 +19,7 @@ The hooks assume a swap mode (`swap-using-offset`, `swap-using-move` or `swap-sc
 
 | Trigger | Sets | Ends up in |
 |---|---|---|
-| 1200-bps touch on the sketch's serial port | `CONFIG_LOADER_DFU_MAGIC` at offset 0 of `retention2` | loader USB DFU (`CONFIG_USE_DFU_FLASH_UPDATES`) |
+| 1200-bps touch on the sketch's serial port | boot mode `LOADER_DFU_BOOT_MODE` (120) in the `zephyr,boot-mode` retention area | loader USB DFU (`CONFIG_USE_DFU_FLASH_UPDATES`) |
 | Double tap of the reset button | boot mode `BOOTLOADER` | MCUboot USB DFU |
 | No bootable image in slot0 | boot mode `BOOTLOADER`, warm reboot | MCUboot USB DFU |
 | Sketch header not valid (`CONFIG_WAIT_FOR_DFU_IF_SKETCH_IS_NOT_VALID`) | — | loader USB DFU |
@@ -30,7 +30,7 @@ Software and watchdog resets never open the double-tap window: only a reset-pin 
 
 ```mermaid
 flowchart TD
-  RST(["reset"]) --> DT{"double tap?<br/>(cookie in retained_ram,<br/>pin reset only)"}
+  RST(["reset"]) --> DT{"double tap?<br/>(cookie in double_tap_ret,<br/>pin reset only)"}
   DT -- "second tap within 500 ms" --> SETBM["boot mode = BOOTLOADER"]
   DT -- no --> BGH
   SETBM --> BGH{"boot_go_hook():<br/>boot mode == BOOTLOADER?<br/>(read and cleared once)"}
@@ -61,7 +61,7 @@ caught by the signature check and ends in MCUboot USB DFU, not in a revert.
 ```mermaid
 flowchart TD
   subgraph SKETCH["Sketch running"]
-    T(["1200-bps touch"]) --> MAG["_on_1200_bps():<br/>LOADER_DFU_MAGIC in retention2,<br/>system reset"]
+    T(["1200-bps touch"]) --> MAG["_on_1200_bps():<br/>bootmode_set(LOADER_DFU_BOOT_MODE),<br/>system reset"]
   end
 
   subgraph MCUBOOT["MCUboot"]
@@ -70,7 +70,7 @@ flowchart TD
 
   subgraph LOADER["Loader (slot0)"]
     B1 --> INFO["retrieve_flash_info():<br/>sketch layout from the image header<br/>(USE_LOADER_AND_BINARY_SQUASHED)"]
-    INFO --> Q{"retention2 magic?<br/>(read and cleared)"}
+    INFO --> Q{"boot mode 120?<br/>(read and cleared by the loader)"}
     Q -- no --> RUN(["sketch starts"])
     Q -- yes --> LDFU["loader USB DFU<br/>PID = USB_DEVICE_PID + DFU_PID_OFFSET"]
     LDFU -- "alt complete_image" --> A0["whole loader + sketch image<br/>into slot1 (flash_img)"]

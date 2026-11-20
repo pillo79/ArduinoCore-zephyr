@@ -8,8 +8,8 @@
  * DOUBLE_TAP_WINDOW_MS; a reset inside that window finds it and sets the
  * retention boot mode, which dfu_boot_mode.c turns into USB DFU.
  *
- * The cookie sits at offset 0 of the "retained_ram" node, which the variant
- * provides together with the zephyr,boot-mode area.
+ * The cookie is the "double_tap_ret" retention area of the board, at the start
+ * of its retained-RAM device, next to the zephyr,boot-mode area.
  */
 
 #include <string.h>
@@ -23,12 +23,13 @@
 #include <soc.h>
 
 #define DOUBLE_TAP_WINDOW_MS 500
-#define DOUBLE_TAP_OFFSET    0
+#define DOUBLE_TAP_NODE      DT_NODELABEL(double_tap_ret)
+#define DOUBLE_TAP_OFFSET    DT_REG_ADDR(DOUBLE_TAP_NODE)
 
 static const uint8_t double_tap_armed[] = {0x44, 0x54, 0x41, 0x50}; /* "DTAP" */
 static const uint8_t double_tap_clear[sizeof(double_tap_armed)];
 
-static const struct device *const retained_ram = DEVICE_DT_GET(DT_NODELABEL(retained_ram));
+static const struct device *const retained_ram = DEVICE_DT_GET(DT_PARENT(DOUBLE_TAP_NODE));
 static bool tapped;
 
 /*
@@ -48,13 +49,21 @@ static int double_tap_arm(void) {
 	return 0;
 }
 
-SYS_INIT(double_tap_arm, PRE_KERNEL_1, 1);
-BUILD_ASSERT(CONFIG_RETAINED_MEM_INIT_PRIORITY < 1,
-			 "the retained-RAM driver must be up before double_tap_arm()");
+/*
+ * Right after the retained-RAM driver, which boards initialize at priority 95
+ * (the priority of SYS_INIT() must be a literal).
+ */
+#define DOUBLE_TAP_ARM_PRIORITY 96
+SYS_INIT(double_tap_arm, PRE_KERNEL_1, 96);
+BUILD_ASSERT(CONFIG_RETAINED_MEM_INIT_PRIORITY < DOUBLE_TAP_ARM_PRIORITY,
+			 "double_tap_arm() must come after the retained-RAM driver");
+BUILD_ASSERT(DT_REG_SIZE(DOUBLE_TAP_NODE) == sizeof(double_tap_armed),
+			 "the double_tap_ret retention area must hold the cookie");
 
 /*
  * Only a reset-button press can start a double tap: software and watchdog
- * resets (uploads, OTA, sys_reboot) skip the window.
+ * resets (uploads, OTA, sys_reboot) skip the window, and so does a reset whose
+ * cause cannot be read.
  */
 static bool reset_by_button(void) {
 #if defined(CONFIG_SOC_FAMILY_MICROCHIP_PIC32CK_SG_GC)
@@ -63,7 +72,7 @@ static bool reset_by_button(void) {
 #elif defined(CONFIG_HWINFO)
 	uint32_t cause;
 
-	return hwinfo_get_reset_cause(&cause) != 0 || (cause & RESET_PIN) != 0;
+	return hwinfo_get_reset_cause(&cause) == 0 && (cause & RESET_PIN) != 0;
 #else
 	return true;
 #endif
