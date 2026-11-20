@@ -46,6 +46,17 @@ config WATCHDOG_KEEPALIVE_MS
 	  Set by sysbuild to SB_CONFIG_BOOT_WATCHDOG_TIMEOUT_MS, the timeout
 	  MCUboot installs, so the loader feeds it in time; 0: no watchdog.
 
+config LOADER_TRIAL_WINDOW_MS
+	int "Time a test image has to confirm itself (0: no trial)"
+	depends on MCUBOOT_IMG_MANAGER && WATCHDOG_KEEPALIVE_MS > 0
+	default 60000 if MCUBOOT_BOOTLOADER_MODE_SWAP_USING_OFFSET
+	default 0
+	help
+	  With MCUboot swap modes an update first runs as a test. The sketch
+	  must call ota_confirm() within this time, or the watchdog thread
+	  reboots and MCUboot swaps the previous image back. A hang that
+	  stops the thread is caught by the watchdog itself.
+
 choice LOADER_PADDING
 	prompt "Padding of the loader image"
 	default LOADER_PADDING_NONE
