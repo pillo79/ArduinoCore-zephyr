@@ -28,16 +28,17 @@
 BOOT_LOG_MODULE_DECLARE(mcuboot);
 
 /*
- * Read and clear the request once. It is cleared even when boot_go_hook()
- * skips DFU for a pending update: that swap must run, and a request left set
- * would send a later, unrelated reset into DFU.
+ * Read the request once and clear it when it is for MCUboot. It is cleared even
+ * when boot_go_hook() skips DFU for a pending update: that swap must run, and a
+ * request left set would send a later, unrelated reset into DFU.
  */
 static bool dfu_requested(void) {
 	static int requested = -1;
 
 	if (requested < 0) {
 		requested = bootmode_check(BOOT_MODE_TYPE_BOOTLOADER) == 1;
-		if (bootmode_clear() != 0) {
+		/* Other values (the loader's own DFU mode) are for the image. */
+		if (requested && bootmode_clear() != 0) {
 			BOOT_LOG_ERR("Unable to clear boot mode");
 		}
 	}
