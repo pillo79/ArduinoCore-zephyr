@@ -12,6 +12,17 @@ config ARDUINO_MCUBOOT_DFU_BOOT_MODE
 	  wait in USB DFU without a timeout; MCUboot keeps feeding the
 	  watchdog. Without a bootable image, reboot into the same mode.
 
+config ARDUINO_MCUBOOT_DFU_ON_WATCHDOG_RESET
+	bool "USB DFU after a watchdog reset"
+	depends on ARDUINO_MCUBOOT_DFU_BOOT_MODE
+	depends on HWINFO
+	depends on BOOT_WATCHDOG_SETUP_AT_BOOT
+	help
+	  A reset caused by the watchdog sets the bootloader boot mode, so that
+	  firmware which keeps tripping the watchdog started by MCUboot can be
+	  replaced over USB DFU. A sketch that resets itself with the watchdog
+	  ends up in USB DFU too, so this is off by default.
+
 config ARDUINO_MCUBOOT_DOUBLE_TAP
 	bool "Double tap of the reset button into USB DFU"
 	depends on ARDUINO_MCUBOOT_DFU_BOOT_MODE

@@ -21,6 +21,7 @@ The hooks assume a swap mode (`swap-using-offset`, `swap-using-move` or `swap-sc
 |---|---|---|
 | 1200-bps touch on the sketch's serial port | boot mode `LOADER_DFU_BOOT_MODE` (120) in the `zephyr,boot-mode` retention area | loader USB DFU (`CONFIG_USE_DFU_FLASH_UPDATES`) |
 | Double tap of the reset button | boot mode `BOOTLOADER` | MCUboot USB DFU |
+| Watchdog reset (`CONFIG_ARDUINO_MCUBOOT_DFU_ON_WATCHDOG_RESET`) | boot mode `BOOTLOADER`, reset cause cleared | MCUboot USB DFU |
 | No bootable image in slot0 | boot mode `BOOTLOADER`, warm reboot | MCUboot USB DFU |
 | Sketch header not valid (`CONFIG_WAIT_FOR_DFU_IF_SKETCH_IS_NOT_VALID`) | — | loader USB DFU |
 
