@@ -409,7 +409,16 @@ function renderHeader(m) {
     + `${notes.length ? `<div class='note'>${notes.join(' · ')}</div>` : ''}</header>`;
 }
 
-const pageTitle = (m) => `${m.nativeOnly ? 'native_sim ' : ''}CI report: ${m.p.run.ci_run_passed ? 'PASSED' : 'FAILED'}`;
+// '#<pr> CI PASSED on <date> (<sha> <title>)', or the branch instead of the
+// pull request; the parts not in the run information are left out
+function pageTitle(m) {
+  const info = m.p.info ?? {};
+  const commit = [info.sha?.slice(0, 8), info.title].filter(Boolean).join(' ');
+  return [info.pr_number ? `#${info.pr_number}` : info.branch,
+          `${m.nativeOnly ? 'sim ' : ''}CI ${m.p.run.ci_run_passed ? 'PASSED' : 'FAILED'}`,
+          info.date && `on ${info.date}`,
+          commit && `(${commit})`].filter(Boolean).join(' ');
+}
 
 function results(m, tests) {
   const S = m.S;
