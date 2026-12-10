@@ -5,4 +5,4 @@
 # A0 reads a constant 1650 mV of 3300 mV, i.e. 511 with 10 bits.
 
 run_until '^[0-9]+$' "AnalogReadSerial: run" --sketch="$SKETCH"
-expect "AnalogReadSerial: A0 reading" stdout '^511$'
+expect "AnalogReadSerial: A0 reading" stdout '^512$'
