@@ -1,0 +1,77 @@
+# Copyright (c) Arduino s.r.l. and/or its affiliated companies
+# SPDX-License-Identifier: Apache-2.0
+
+# CI workflow to check whether any tool in tools/ has changes after its latest
+# release tag, and therefore needs a new tag. The status of the runs on the
+# default branch is meant to be used as a workflow badge: the check fails when
+# at least one tool needs a tag.
+
+name: Check tool tags
+
+# Run on every change on main to the files that determine the tool packages
+# (see extra/check_tool_tags.sh). A pushed tool tag can turn the check green,
+# but a run for a tag push is not a run on main and would not update the badge:
+# tag pushes instead start a manual run of this workflow on the default branch.
+# Path filters are not evaluated for tag pushes.
+on:
+  push:
+    branches:
+      - 'main'
+    tags:
+      - 'tools/**'
+    paths:
+      - 'tools/**'
+      - 'extra/package_tool.sh'
+      - 'extra/check_tool_tags.sh'
+      - '.github/workflows/check_tool_tags.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # On a tool tag push, re-run the check on the default branch.
+  dispatch-on-default-branch:
+    name: Re-run check on default branch
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Start workflow on default branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: gh workflow run check_tool_tags.yml --ref "$DEFAULT_BRANCH"
+
+  check-tool-tags:
+    name: Check tool tags
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+    runs-on: ubuntu-latest
+    steps:
+      # full history and tags are needed to find the commits after each tag
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+          submodules: 'ignore'
+
+      - name: Check tool tags
+        run: |
+          status=0
+          extra/check_tool_tags.sh || status=$?
+          if [ "$status" -eq 1 ]; then
+            {
+              echo '### Tools needing a new tag'
+              echo '```'
+              extra/check_tool_tags.sh -v || true
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$status"
