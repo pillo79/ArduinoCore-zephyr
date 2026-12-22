@@ -215,6 +215,110 @@ struct backup_store {
 extern volatile __stm32_backup_sram_section struct backup_store backup;
 #endif
 
+#if defined(CONFIG_BOARD_ARDUINO_UNO_Q) || defined(CONFIG_BOARD_ARDUINO_VENTUNO_Q)
+/* Any other value is unset: the backup SRAM content is random at power-on. */
+#define WAIT_FOR_APP_MAGIC 0xCAFFEEEE
+
+/*
+ * Wait until the sketch can start: play an animation until Linux is ready, then,
+ * if requested, wait for the app to write the magic via SWD. A magic already set
+ * at reset means that Linux is up: skip the animation. Does not return in USB mode.
+ */
+static void wait_for_start(bool wait_for_app) {
+	void matrixBegin(void);
+	void matrixEnd(void);
+	void matrixPlay(const uint8_t *buf, uint32_t len);
+	void matrixSetGrayscaleBits(uint8_t _max);
+	void matrixGrayscaleWrite(uint8_t *buf);
+#include "bootanimation.h"
+#include "usbanimation.h"
+
+	const bool linux_seen = backup.wait_for_app_magic == WAIT_FOR_APP_MAGIC;
+
+	if (wait_for_app) {
+		/* every reset needs a new write: arduino-app-cli resets the MCU to stop the sketch */
+		backup.wait_for_app_magic = 0;
+	}
+
+	const uint8_t *anim = bootanimation;
+	size_t anim_len = bootanimation_len;
+	const uint8_t *anim_end = bootanimation_end;
+	size_t anim_end_len = bootanimation_end_len;
+
+	__attribute__((packed)) struct bootanimation_user_data {
+		size_t magic; // must be 0xBA for bootanimation
+		size_t len_loop;
+		size_t len_end;
+		size_t empty;
+		uint8_t buf_loop[];
+	};
+
+	const struct bootanimation_user_data *user_bootanimation =
+		(const struct bootanimation_user_data *)DT_PARTITION_ADDR(DT_NODELABEL(bootanimation));
+	if (user_bootanimation->magic == 0xBA) {
+		anim = user_bootanimation->buf_loop;
+		anim_len = user_bootanimation->len_loop;
+		anim_end = anim + anim_len;
+		anim_end_len = user_bootanimation->len_end;
+	}
+
+	const struct gpio_dt_spec mpu_booted =
+		GPIO_DT_SPEC_GET_BY_IDX(DT_PATH(zephyr_user), control_gpios, 0);
+	gpio_pin_configure_dt(&mpu_booted, GPIO_INPUT | GPIO_PULL_DOWN);
+	const struct gpio_dt_spec usb_mode =
+		GPIO_DT_SPEC_GET_BY_IDX(DT_PATH(zephyr_user), control_gpios, 1);
+	gpio_pin_configure_dt(&usb_mode, GPIO_INPUT | GPIO_PULL_UP);
+
+	/* let the pull-up settle */
+	k_sleep(K_MSEC(10));
+
+	if (gpio_pin_get_dt(&usb_mode) == 0) {
+		/* USB mode: show the USB animation and never return */
+		matrixBegin();
+		matrixSetGrayscaleBits(8);
+		while (true) {
+			matrixPlay(usbanimation_raw, usbanimation_raw_len);
+		}
+	}
+
+/* True if the ready line is high, or if the magic was written via SWD. */
+#define linux_ready                                                                                \
+	(gpio_pin_get_dt(&mpu_booted) != 0 || backup.wait_for_app_magic == WAIT_FOR_APP_MAGIC)
+
+	if (!linux_seen && !linux_ready) {
+		/* wait for the MPU to set the magic after a flash, before showing the animation */
+		k_sleep(K_MSEC(390));
+
+		if (!linux_ready) {
+			uint8_t blank[104] = {0};
+
+			matrixBegin();
+			matrixSetGrayscaleBits(8);
+			do {
+				matrixPlay(anim, anim_len);
+			} while (!linux_ready);
+
+			matrixPlay(anim_end, anim_end_len);
+			matrixGrayscaleWrite(blank);
+			k_sleep(K_MSEC(10));
+			matrixEnd();
+		}
+	}
+
+#undef linux_ready
+
+	if (wait_for_app) {
+		/* wait for the MPU to write the magic over SWD (or reset) */
+		while (backup.wait_for_app_magic != WAIT_FOR_APP_MAGIC) {
+			k_sleep(K_MSEC(100));
+		}
+	} else {
+		/* set the magic so that the next reset does not wait */
+		backup.wait_for_app_magic = WAIT_FOR_APP_MAGIC;
+	}
+}
+#endif
+
 static int loader(const struct shell *sh) {
 #ifdef CONFIG_ARCH_POSIX
 	uintptr_t base_addr = CONFIG_ARDUINO_NATIVE_SKETCH_BASE;
@@ -302,80 +406,10 @@ static int loader(const struct shell *sh) {
 #endif
 
 #if defined(CONFIG_BOARD_ARDUINO_UNO_Q) || defined(CONFIG_BOARD_ARDUINO_VENTUNO_Q)
-	void matrixBegin(void);
-	void matrixEnd(void);
-	void matrixPlay(const uint8_t *buf, uint32_t len);
-	void matrixSetGrayscaleBits(uint8_t _max);
-	void matrixGrayscaleWrite(uint8_t *buf);
-#include "bootanimation.h"
-#include "usbanimation.h"
-
-	uint8_t *_bootanimation = (uint8_t *)bootanimation;
-	size_t _bootanimation_len = bootanimation_len;
-	uint8_t *_bootanimation_end = (uint8_t *)bootanimation_end;
-	size_t _bootanimation_end_len = bootanimation_end_len;
-
-	__attribute__((packed)) struct bootanimation_user_data {
-		size_t magic; // must be 0xBA for bootanimation
-		size_t len_loop;
-		size_t len_end;
-		size_t empty;
-		char buf_loop;
-	};
-
-	backup.wait_for_app_magic = 0;
-
-	uintptr_t bootanimation_addr = DT_PARTITION_ADDR(DT_NODELABEL(bootanimation));
-
-	struct bootanimation_user_data *user_bootanimation =
-		(struct bootanimation_user_data *)bootanimation_addr;
-	if (user_bootanimation->magic == 0xBA) {
-		_bootanimation = &(user_bootanimation->buf_loop);
-		_bootanimation_len = user_bootanimation->len_loop;
-		_bootanimation_end_len = user_bootanimation->len_end;
-		_bootanimation_end = _bootanimation + user_bootanimation->len_loop;
-	}
-
 	if ((!sketch_valid) || !(sketch_hdr->flags & SKETCH_FLAG_IMMEDIATE)) {
-		// Start the bootanimation while waiting for the MPU to boot
-
-		const struct gpio_dt_spec mpu_booted =
-			GPIO_DT_SPEC_GET_BY_IDX(DT_PATH(zephyr_user), control_gpios, 0);
-		gpio_pin_configure_dt(&mpu_booted, GPIO_INPUT | GPIO_PULL_DOWN);
-		const struct gpio_dt_spec usb_mode =
-			GPIO_DT_SPEC_GET_BY_IDX(DT_PATH(zephyr_user), control_gpios, 1);
-		gpio_pin_configure_dt(&usb_mode, GPIO_INPUT | GPIO_PULL_UP);
-
-		k_sleep(K_MSEC(400));
-
-		if (gpio_pin_get_dt(&usb_mode) == 0) {
-			// USB mode, skip the animation
-			matrixBegin();
-			matrixSetGrayscaleBits(8);
-			while (1) {
-				matrixPlay(usbanimation_raw, usbanimation_raw_len);
-				k_sleep(K_MSEC(10));
-			}
-		}
-
-		if (gpio_pin_get_dt(&mpu_booted) == 0) {
-			matrixBegin();
-			matrixSetGrayscaleBits(8);
-			while (gpio_pin_get_dt(&mpu_booted) == 0) {
-				matrixPlay(_bootanimation, _bootanimation_len);
-			}
-			matrixPlay(_bootanimation_end, _bootanimation_end_len);
-			uint8_t _framebuffer[104] = {0};
-			matrixGrayscaleWrite(_framebuffer);
-			k_sleep(K_MSEC(10));
-			matrixEnd();
-		}
-
-		if (sketch_hdr->flags & SKETCH_FLAG_WAIT_FOR_APP) {
-			while (backup.wait_for_app_magic == 0) {
-				k_sleep(K_MSEC(100));
-			}
-		}
+		/* No sketch, or no immediate start request: show the boot animation and wait */
+		const bool wait_for_app = sketch_valid && (sketch_hdr->flags & SKETCH_FLAG_WAIT_FOR_APP);
+		wait_for_start(wait_for_app);
 	}
 #endif
 
